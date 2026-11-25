@@ -30,3 +30,6 @@ test.py
 
 # dbt user-specific metadata
 .user.yml
+
+# Local ONS postcode reference files
+/postcodes/

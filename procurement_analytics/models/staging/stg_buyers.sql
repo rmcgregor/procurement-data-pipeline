@@ -2,7 +2,7 @@ SELECT
     r.release_id,
     r.ocid,
     r.release_date,
-    p.value ->> 'id' AS buyer_id,
+    UPPER(TRIM(p.value ->> 'id')) AS buyer_id,
     p.value ->> 'name' AS buyer_name,
     p.value -> 'address' ->> 'locality' AS locality,
     p.value -> 'address' ->> 'postalCode' AS postcode,
