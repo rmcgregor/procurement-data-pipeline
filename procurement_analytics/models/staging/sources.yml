@@ -7,3 +7,4 @@ sources:
     tables:
       - name: raw_releases
       - name: ref_geography
+      - name: ref_itl
