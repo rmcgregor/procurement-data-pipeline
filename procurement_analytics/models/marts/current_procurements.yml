@@ -158,3 +158,50 @@ models:
                   - Framework
                   - Not framework
                   - Unknown
+
+  - name: procurement_delivery_regions
+    description: "Bridge linking procurements to the regions where work is delivered. A procurement can have several regions, so count distinct ocid and do not add values across regions"
+    columns:
+      - name: ocid
+        description: "Procurement process identifier"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('gold_procurement_overview')
+                field: ocid
+      - name: delivery_region_code
+        description: "Published delivery region code, or NOT_STATED"
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_delivery_region')
+                field: delivery_region_code
+
+  - name: dim_delivery_region
+    description: "One row per delivery region code, rolled up to the 12 main UK regions"
+    columns:
+      - name: delivery_region_code
+        description: "Published delivery region code, or NOT_STATED"
+        data_tests:
+          - not_null
+          - unique
+      - name: delivery_category
+        description: "Whether delivery is regional, UK-wide, outside the UK or not stated"
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - UK region
+                  - UK-wide
+                  - Outside UK
+                  - Not stated
+                  - Unrecognised
+      - name: delivery_region_name
+        description: "Main region name, or the category where there is no single region"
+        data_tests:
+          - not_null
+      - name: is_current_itl_code
+        description: "False where a UK region code is not in the 2025 ITL list, so only the main region is known"

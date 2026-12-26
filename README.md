@@ -149,6 +149,24 @@ gold_procurement_overview
 
 This allows buyer attributes such as location to filter procurement reporting without duplicating procurement values.
 
+### Delivery Geography
+
+Buyer location shows where the buying organisation is based. Delivery geography shows where the work happens, using the region codes published with each procurement.
+
+```text
+dim_delivery_region
+     │
+     │ delivery_region_code
+     ▼
+procurement_delivery_regions
+     │
+     │ ocid
+     ▼
+gold_procurement_overview
+```
+
+UK-wide, overseas and missing locations have their own categories. A procurement delivered in several regions counts in each one, so regional values should not be added together.
+
 ### Supplier Model
 
 Supplier relationships are similarly extracted from award information so suppliers can be analysed independently of the raw OCDS structure.

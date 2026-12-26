@@ -1,0 +1,80 @@
+version: 2
+
+unit_tests:
+  - name: delivery_codes_are_extracted_and_cleaned
+    description: "Regions come from tender, awards and contracts, cleaned and without duplicates"
+    model: stg_procurement_delivery
+    given:
+      - input: source('procurement', 'raw_releases')
+        format: sql
+        rows: |
+          SELECT
+              'r1' AS release_id,
+              'o1' AS ocid,
+              TIMESTAMPTZ '2026-10-01 00:00:00+00' AS release_date,
+              CAST('{
+                "tender": {"items": [{"deliveryAddresses": [{"region": " ukc "}, {"region": "UKC"}, {"region": " "}, {"country": "GB"}]}]},
+                "awards": [{"items": [{"deliveryAddresses": [{"region": "UKD3"}]}]}],
+                "contracts": [{"items": [{"deliveryAddresses": [{"region": "FR"}]}, {"id": "no address"}]}]
+              }' AS JSON) AS raw_json
+    expect:
+      rows:
+        - {release_id: r1, ocid: o1, delivery_region_code: UKC}
+        - {release_id: r1, ocid: o1, delivery_region_code: UKD3}
+        - {release_id: r1, ocid: o1, delivery_region_code: FR}
+
+  - name: delivery_regions_follow_selection_rules
+    description: "Latest release with a region wins, UK replaces specific UK regions, gaps are explicit"
+    model: procurement_delivery_regions
+    given:
+      - input: ref('current_procurements')
+        rows:
+          - {ocid: fallback}
+          - {ocid: replaced}
+          - {ocid: nationwide}
+          - {ocid: missing}
+      - input: ref('stg_procurement_delivery')
+        rows:
+          # "fallback" has a newer release with no region, so it has no row here
+          - {ocid: fallback, release_id: a1, release_date: "2026-10-01", delivery_region_code: UKC}
+          - {ocid: replaced, release_id: b1, release_date: "2026-10-01", delivery_region_code: UKC}
+          - {ocid: replaced, release_id: b2, release_date: "2026-10-02", delivery_region_code: UKD}
+          - {ocid: replaced, release_id: b2, release_date: "2026-10-02", delivery_region_code: UKE}
+          - {ocid: nationwide, release_id: c1, release_date: "2026-10-01", delivery_region_code: UK}
+          - {ocid: nationwide, release_id: c1, release_date: "2026-10-01", delivery_region_code: UKC}
+          - {ocid: nationwide, release_id: c1, release_date: "2026-10-01", delivery_region_code: FR}
+    expect:
+      rows:
+        - {ocid: fallback, delivery_region_code: UKC}
+        - {ocid: replaced, delivery_region_code: UKD}
+        - {ocid: replaced, delivery_region_code: UKE}
+        - {ocid: nationwide, delivery_region_code: UK}
+        - {ocid: nationwide, delivery_region_code: FR}
+        - {ocid: missing, delivery_region_code: NOT_STATED}
+
+  - name: delivery_regions_are_categorised
+    description: "Codes roll up to a main region even when they predate the current ITL list"
+    model: dim_delivery_region
+    given:
+      - input: ref('procurement_delivery_regions')
+        rows:
+          - {ocid: o1, delivery_region_code: UK}
+          - {ocid: o2, delivery_region_code: UKC}
+          - {ocid: o3, delivery_region_code: UKC}
+          - {ocid: o3, delivery_region_code: UKC31}
+          - {ocid: o4, delivery_region_code: UKC11}
+          - {ocid: o5, delivery_region_code: UKZ}
+          - {ocid: o6, delivery_region_code: FR}
+          - {ocid: o7, delivery_region_code: NOT_STATED}
+      - input: source('procurement', 'ref_itl')
+        rows:
+          - {itl1_code: TLC, itl1_name: North East, itl2_code: TLC3, itl2_name: Area 3, itl3_code: TLC31, itl3_name: Area 31}
+    expect:
+      rows:
+        - {delivery_region_code: UK, delivery_category: UK-wide, delivery_region_name: UK-wide, itl1_code: null, itl2_code: null, itl3_code: null, is_current_itl_code: null}
+        - {delivery_region_code: UKC, delivery_category: UK region, delivery_region_name: North East, itl1_code: TLC, itl2_code: null, itl3_code: null, is_current_itl_code: true}
+        - {delivery_region_code: UKC31, delivery_category: UK region, delivery_region_name: North East, itl1_code: TLC, itl2_code: TLC3, itl3_code: TLC31, is_current_itl_code: true}
+        - {delivery_region_code: UKC11, delivery_category: UK region, delivery_region_name: North East, itl1_code: TLC, itl2_code: null, itl3_code: null, is_current_itl_code: false}
+        - {delivery_region_code: UKZ, delivery_category: Unrecognised, delivery_region_name: Unrecognised, itl1_code: null, itl2_code: null, itl3_code: null, is_current_itl_code: null}
+        - {delivery_region_code: FR, delivery_category: Outside UK, delivery_region_name: Outside UK, itl1_code: null, itl2_code: null, itl3_code: null, is_current_itl_code: null}
+        - {delivery_region_code: NOT_STATED, delivery_category: Not stated, delivery_region_name: Not stated, itl1_code: null, itl2_code: null, itl3_code: null, is_current_itl_code: null}
