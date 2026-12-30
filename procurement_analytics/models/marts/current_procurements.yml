@@ -14,7 +14,7 @@ models:
         data_tests:
           - not_null
   - name: current_awards
-    description: "One row per award, using its latest version. Report framework values separately, as they are spending limits, and do not add values by supplier or across currencies"
+    description: "One row per award, using its latest version. Leave out contract changes when totalling values or counting awards. Report framework values separately, as they are spending limits, and do not add values by supplier or across currencies"
     columns:
     - name: award_key
       description: "Unique award key, used to link awards to suppliers"
@@ -41,8 +41,13 @@ models:
       data_tests:
         - not_null
 
+    - name: is_contract_change
+      description: "True where the only record is a notice changing an existing contract. It restates the full contract value, so it is not a new award"
+      data_tests:
+        - not_null
+
     - name: is_repeated_value
-      description: "True where several awards in one notice have the same value, often one shared limit"
+      description: "True where several awards in one procurement have the same value, often one shared limit"
       data_tests:
         - not_null
 

@@ -10,6 +10,7 @@ SELECT
     CAST(c.value ->> '$.period.endDate' AS TIMESTAMPTZ) AS contract_end_date,
     CAST(c.value ->> '$.value.amount' AS DECIMAL(19,2)) AS contract_value,
     CAST(c.value ->> '$.value.amountGross' AS DECIMAL(19,2)) AS contract_value_gross,
-    c.value ->> '$.value.currency' AS currency
+    c.value ->> '$.value.currency' AS currency,
+    COALESCE(json_array_length(c.value, '$.amendments') > 0, FALSE) AS is_contract_change
 FROM {{ source('procurement', 'raw_releases') }} AS r,
      json_each(r.raw_json, '$.contracts') AS c

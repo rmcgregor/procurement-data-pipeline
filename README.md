@@ -189,6 +189,7 @@ gold_procurement_overview
 
 `current_awards` has one row per award, with its value, dates and number of suppliers. Values come from the award or, where missing, its contract.
 
+- Leave out contract changes (`is_contract_change`), because they restate the full value of existing contracts.
 - Report framework values separately, because they are spending limits rather than spend.
 - Do not add award values by supplier. A shared award counts in full for each one.
 

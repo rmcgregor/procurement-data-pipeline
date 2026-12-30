@@ -61,3 +61,58 @@ unit_tests:
         - {award_key: "o2|2", release_id: r3, buyer_name: Buyer 2, award_status: active, award_value: 900, award_value_gross: null, currency: GBP, award_date: null, contract_start_date: null, contract_end_date: null, supplier_count: 0, is_framework: true, is_repeated_value: true}
         - {award_key: "o2|3", release_id: r3, buyer_name: Buyer 2, award_status: active, award_value: 0, award_value_gross: null, currency: GBP, award_date: null, contract_start_date: null, contract_end_date: null, supplier_count: 0, is_framework: true, is_repeated_value: false}
         - {award_key: "o2|4", release_id: r3, buyer_name: Buyer 2, award_status: active, award_value: 0, award_value_gross: null, currency: GBP, award_date: null, contract_start_date: null, contract_end_date: null, supplier_count: 0, is_framework: true, is_repeated_value: false}
+
+  - name: contract_changes_are_marked
+    description: "A contract with amendments is a change to an existing contract"
+    model: stg_contracts
+    given:
+      - input: source('procurement', 'raw_releases')
+        format: sql
+        rows: |
+          SELECT
+              'r1' AS release_id,
+              'o1' AS ocid,
+              TIMESTAMPTZ '2026-10-01 00:00:00+00' AS release_date,
+              CAST('{"contracts": [
+                {"id": "c1", "awardID": "1", "amendments": [{"id": "1"}]},
+                {"id": "c2", "awardID": "2", "amendments": []},
+                {"id": "c3", "awardID": "3"}
+              ]}' AS JSON) AS raw_json
+    expect:
+      rows:
+        - {contract_id: c1, is_contract_change: true}
+        - {contract_id: c2, is_contract_change: false}
+        - {contract_id: c3, is_contract_change: false}
+
+  - name: contract_changes_do_not_replace_awards
+    description: "The original award is kept over a later change, and changes known only from their own notice are marked"
+    model: current_awards
+    given:
+      - input: ref('gold_procurement_overview')
+        rows:
+          - {ocid: o1, framework_status: Unknown}
+          - {ocid: o2, framework_status: Unknown}
+      - input: ref('stg_awards')
+        rows:
+          # The original award is followed by a change to the same award
+          - {ocid: o1, release_id: r1, release_date: "2026-10-01", award_id: "1"}
+          - {ocid: o1, release_id: r2, release_date: "2026-10-02", award_id: "1"}
+          # Two change notices restate one old contract, beside a new award of the same value
+          - {ocid: o2, release_id: r3, release_date: "2026-10-01", award_id: r3-1}
+          - {ocid: o2, release_id: r4, release_date: "2026-10-02", award_id: r4-1}
+          - {ocid: o2, release_id: r5, release_date: "2026-10-03", award_id: "1"}
+      - input: ref('stg_contracts')
+        rows:
+          - {release_id: r1, award_id: "1", contract_value: 100, currency: GBP, is_contract_change: false}
+          - {release_id: r2, award_id: "1", contract_value: 150, currency: GBP, is_contract_change: true}
+          - {release_id: r3, award_id: r3-1, contract_value: 900, currency: GBP, is_contract_change: true}
+          - {release_id: r4, award_id: r4-1, contract_value: 900, currency: GBP, is_contract_change: true}
+          - {release_id: r5, award_id: "1", contract_value: 900, currency: GBP, is_contract_change: false}
+      - input: ref('stg_award_suppliers')
+        rows: []
+    expect:
+      rows:
+        - {award_key: "o1|1", release_id: r1, award_value: 100, is_contract_change: false, is_repeated_value: false}
+        - {award_key: "o2|r3-1", release_id: r3, award_value: 900, is_contract_change: true, is_repeated_value: true}
+        - {award_key: "o2|r4-1", release_id: r4, award_value: 900, is_contract_change: true, is_repeated_value: true}
+        - {award_key: "o2|1", release_id: r5, award_value: 900, is_contract_change: false, is_repeated_value: false}

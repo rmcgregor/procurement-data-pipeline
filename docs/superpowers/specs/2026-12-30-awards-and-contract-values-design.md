@@ -18,7 +18,7 @@ The purpose above is inferred from the request; correct it if it is wrong.
 
 - `stg_contracts` (new, staging): one row per contract per release.
 - `stg_awards`: adds the contract period published on the award.
-- `current_awards`: one row per award, using the latest version of each `ocid` and `award_id`. Earlier versions were taken only from the procurement's latest release, which lost awards.
+- `current_awards`: one row per award, using the latest version of each `ocid` and `award_id`. A notice changing an existing contract never replaces the original award. Earlier versions were taken only from the procurement's latest release, which lost awards.
 - `award_suppliers`: adds `award_key`, so Power BI can join on one column.
 
 | `current_awards` column | Rule |
@@ -29,10 +29,12 @@ The purpose above is inferred from the request; correct it if it is wrong.
 | `contract_start_date`, `contract_end_date` | From the contract, otherwise the award |
 | `supplier_count` | Distinct suppliers on the award |
 | `is_framework` | True where the procurement is flagged as a framework |
-| `is_repeated_value` | True where several awards in one notice have the same value above zero |
+| `is_contract_change` | True where the only record of the award is a notice with contract amendments |
+| `is_repeated_value` | True where several awards in one procurement have the same value above zero |
 
 ## Reporting rules
 
+- Leave out contract changes when totalling values or counting awards. They restate the full value of contracts often signed years earlier.
 - Report contract and framework values as separate totals. Framework values are spending limits, not spend.
 - Some frameworks are not flagged in the source, so they remain in the contract total.
 - Never add award values by supplier. Shared awards count in full for each supplier.
@@ -46,4 +48,8 @@ The purpose above is inferred from the request; correct it if it is wrong.
 
 ## Known limit
 
-Older-style award numbers include the notice number, so a correction to one appears as a second award. This affects at most 18 awards in the local October data.
+Older-style award numbers include the notice number, so a corrected award can appear twice. Contract changes, the main case, are marked.
+
+## Revision, 30 December 2026
+
+The first live run gave £658.9bn of signed contracts. Of this, £606.3bn came from 478 contract changes counted as new awards, leaving £52.6bn. `is_contract_change` was added, and `is_repeated_value` now compares awards across all of a procurement's notices.
