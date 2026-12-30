@@ -1,0 +1,37 @@
+version: 2
+
+unit_tests:
+  - name: cpv_codes_come_from_tenders_and_awards
+    description: "Categories come from tender and award items; other schemes and missing codes are ignored"
+    model: stg_procurement_cpv
+    given:
+      - input: source('procurement', 'raw_releases')
+        format: sql
+        rows: |
+          SELECT
+              'r1' AS release_id,
+              'o1' AS ocid,
+              TIMESTAMPTZ '2026-10-01 00:00:00+00' AS release_date,
+              CAST('{
+                "tender": {"items": [{"additionalClassifications": [{"scheme": "CPV", "id": "45000000", "description": "Construction work"}]}]}
+              }' AS JSON) AS raw_json
+          UNION ALL
+          SELECT
+              'r2',
+              'o2',
+              TIMESTAMPTZ '2026-10-02 00:00:00+00',
+              CAST('{
+                "awards": [
+                  {"items": [{"additionalClassifications": [
+                    {"scheme": "CPV", "id": "72000000", "description": "IT services"},
+                    {"scheme": "OTHER", "id": "99999999", "description": "Not CPV"},
+                    {"scheme": "CPV", "description": "No code"}
+                  ]}]},
+                  {"items": [{"id": "no classifications"}]},
+                  {"id": "no items"}
+                ]
+              }' AS JSON)
+    expect:
+      rows:
+        - {release_id: r1, ocid: o1, cpv_code: "45000000", cpv_description: Construction work}
+        - {release_id: r2, ocid: o2, cpv_code: "72000000", cpv_description: IT services}
