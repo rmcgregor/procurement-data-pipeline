@@ -1,0 +1,52 @@
+version: 2
+
+# 23:30 UTC on 1 October is 00:30 on 2 October in the UK (BST).
+# These only catch a regression when dbt runs in a non-UK timezone, such as UTC.
+unit_tests:
+  - name: overview_dates_use_uk_time
+    description: "Release dates are UK calendar dates whatever timezone dbt runs in"
+    model: gold_procurement_overview
+    given:
+      - input: ref('stg_releases')
+        format: sql
+        rows: |
+          SELECT 'o1' AS ocid, TIMESTAMPTZ '2026-10-01 23:30:00+00' AS release_date
+          UNION ALL
+          SELECT 'o1', TIMESTAMPTZ '2026-10-05 23:30:00+00'
+      - input: ref('current_procurements')
+        format: sql
+        rows: |
+          SELECT
+              'o1' AS ocid,
+              'r2' AS release_id,
+              TIMESTAMPTZ '2026-10-05 23:30:00+00' AS release_date,
+              NULL AS buyer_name,
+              NULL AS tender_title,
+              NULL AS tender_status,
+              NULL AS procurement_method,
+              NULL AS tender_value,
+              NULL AS currency
+      - input: source('procurement', 'raw_releases')
+        format: sql
+        rows: |
+          SELECT 'o1' AS ocid, CAST('{}' AS JSON) AS raw_json
+    expect:
+      rows:
+        - {ocid: o1, first_release_date: "2026-10-02", latest_release_date: "2026-10-06"}
+
+  - name: daily_activity_uses_uk_time
+    description: "Activity is counted on the UK calendar date whatever timezone dbt runs in"
+    model: gold_daily_procurement_activity
+    given:
+      - input: ref('stg_releases')
+        format: sql
+        rows: |
+          SELECT 'o1' AS ocid, TIMESTAMPTZ '2026-10-01 22:30:00+00' AS release_date
+          UNION ALL
+          SELECT 'o1', TIMESTAMPTZ '2026-10-01 23:30:00+00'
+          UNION ALL
+          SELECT 'o2', TIMESTAMPTZ '2026-10-01 23:30:00+00'
+    expect:
+      rows:
+        - {activity_date: "2026-10-01", new_procurements: 1, updated_procurements: 0}
+        - {activity_date: "2026-10-02", new_procurements: 1, updated_procurements: 1}
