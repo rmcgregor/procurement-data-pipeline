@@ -1,0 +1,63 @@
+version: 2
+
+unit_tests:
+  - name: contracts_are_extracted
+    description: "One row per contract, with its value, signing date and period"
+    model: stg_contracts
+    given:
+      - input: source('procurement', 'raw_releases')
+        format: sql
+        rows: |
+          SELECT
+              'r1' AS release_id,
+              'o1' AS ocid,
+              TIMESTAMPTZ '2026-10-01 00:00:00+00' AS release_date,
+              CAST('{"contracts": [
+                {"id": "c1", "awardID": "1", "status": "active", "dateSigned": "2026-09-17T00:00:00+01:00",
+                 "value": {"amount": 100, "amountGross": 120, "currency": "GBP"},
+                 "period": {"startDate": "2026-10-01T00:00:00+01:00", "endDate": "2027-09-30T23:59:59+01:00"}},
+                {"id": "c2", "awardID": "2"}
+              ]}' AS JSON) AS raw_json
+          UNION ALL
+          SELECT 'r2', 'o2', TIMESTAMPTZ '2026-10-01 00:00:00+00', CAST('{"tender": {}}' AS JSON)
+    expect:
+      rows:
+        - {release_id: r1, ocid: o1, contract_id: c1, award_id: "1", contract_status: active, contract_value: 100, contract_value_gross: 120, currency: GBP}
+        - {release_id: r1, ocid: o1, contract_id: c2, award_id: "2", contract_status: null, contract_value: null, contract_value_gross: null, currency: null}
+
+  - name: awards_use_latest_version_and_contract_details
+    description: "Latest version of each award wins, earlier awards are kept, and contract details fill the gaps"
+    model: current_awards
+    given:
+      - input: ref('gold_procurement_overview')
+        rows:
+          - {ocid: o1, buyer_name: Buyer 1, tender_title: Title 1, framework_status: Unknown}
+          - {ocid: o2, buyer_name: Buyer 2, tender_title: Title 2, framework_status: Framework}
+      - input: ref('stg_awards')
+        rows:
+          # Award 1 is revised in r2. Award 2 appears only in the older release
+          - {ocid: o1, release_id: r1, release_date: "2026-10-01", award_id: "1", award_status: pending, award_value: 50, currency: GBP}
+          - {ocid: o1, release_id: r2, release_date: "2026-10-02", award_id: "1", award_status: active, award_value: null, currency: null}
+          - {ocid: o1, release_id: r1, release_date: "2026-10-01", award_id: "2", award_status: active, award_value: 70, currency: GBP, award_date: "2026-09-01 23:30:00+00", contract_start_date: "2026-10-01 00:00:00+01", contract_end_date: "2027-09-30 23:59:59+01"}
+          # A framework limit repeated on two awards in one notice, and a repeated zero
+          - {ocid: o2, release_id: r3, release_date: "2026-10-01", award_id: "1", award_status: active, award_value: 900, currency: GBP}
+          - {ocid: o2, release_id: r3, release_date: "2026-10-01", award_id: "2", award_status: active, award_value: 900, currency: GBP}
+          - {ocid: o2, release_id: r3, release_date: "2026-10-01", award_id: "3", award_status: active, award_value: 0, currency: GBP}
+          - {ocid: o2, release_id: r3, release_date: "2026-10-01", award_id: "4", award_status: active, award_value: 0, currency: GBP}
+      - input: ref('stg_contracts')
+        rows:
+          - {release_id: r2, award_id: "1", contract_value: 80, contract_value_gross: 96, currency: GBP, date_signed: "2026-10-01 23:30:00+00", contract_start_date: "2026-11-01 00:00:00+00", contract_end_date: "2027-10-31 23:59:59+00"}
+      - input: ref('stg_award_suppliers')
+        rows:
+          - {release_id: r1, award_id: "1", supplier_id: s9, supplier_name: Old}
+          - {release_id: r2, award_id: "1", supplier_id: s1, supplier_name: One}
+          - {release_id: r2, award_id: "1", supplier_id: GB-COH-0, supplier_name: Two}
+          - {release_id: r2, award_id: "1", supplier_id: GB-COH-0, supplier_name: "TWO "}
+    expect:
+      rows:
+        - {award_key: "o1|1", release_id: r2, buyer_name: Buyer 1, award_status: active, award_value: 80, award_value_gross: 96, currency: GBP, award_date: "2026-10-02", contract_start_date: "2026-11-01", contract_end_date: "2027-10-31", supplier_count: 2, is_framework: false, is_repeated_value: false}
+        - {award_key: "o1|2", release_id: r1, buyer_name: Buyer 1, award_status: active, award_value: 70, award_value_gross: null, currency: GBP, award_date: "2026-09-02", contract_start_date: "2026-10-01", contract_end_date: "2027-09-30", supplier_count: 0, is_framework: false, is_repeated_value: false}
+        - {award_key: "o2|1", release_id: r3, buyer_name: Buyer 2, award_status: active, award_value: 900, award_value_gross: null, currency: GBP, award_date: null, contract_start_date: null, contract_end_date: null, supplier_count: 0, is_framework: true, is_repeated_value: true}
+        - {award_key: "o2|2", release_id: r3, buyer_name: Buyer 2, award_status: active, award_value: 900, award_value_gross: null, currency: GBP, award_date: null, contract_start_date: null, contract_end_date: null, supplier_count: 0, is_framework: true, is_repeated_value: true}
+        - {award_key: "o2|3", release_id: r3, buyer_name: Buyer 2, award_status: active, award_value: 0, award_value_gross: null, currency: GBP, award_date: null, contract_start_date: null, contract_end_date: null, supplier_count: 0, is_framework: true, is_repeated_value: false}
+        - {award_key: "o2|4", release_id: r3, buyer_name: Buyer 2, award_status: active, award_value: 0, award_value_gross: null, currency: GBP, award_date: null, contract_start_date: null, contract_end_date: null, supplier_count: 0, is_framework: true, is_repeated_value: false}

@@ -171,6 +171,27 @@ UK-wide, overseas and missing locations have their own categories. A procurement
 
 Supplier relationships are similarly extracted from award information so suppliers can be analysed independently of the raw OCDS structure.
 
+```text
+dim_suppliers
+     │
+     │ supplier_key
+     ▼
+award_suppliers
+     │
+     │ award_key
+     ▼
+current_awards
+     │
+     │ ocid
+     ▼
+gold_procurement_overview
+```
+
+`current_awards` has one row per award, with its value, dates and number of suppliers. Values come from the award or, where missing, its contract.
+
+- Report framework values separately, because they are spending limits rather than spend.
+- Do not add award values by supplier. A shared award counts in full for each one.
+
 ## Gold Reporting Layer
 
 The final dbt models provide simplified datasets designed for reporting.

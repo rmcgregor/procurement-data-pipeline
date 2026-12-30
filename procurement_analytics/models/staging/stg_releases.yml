@@ -27,6 +27,14 @@ models:
         data_tests:
           - not_null
 
+  - name: stg_contracts
+    description: "One row per contract per procurement release"
+    columns:
+      - name: release_id
+        description: "Identifier of the OCDS release containing the contract"
+        data_tests:
+          - not_null
+
   - name: stg_award_suppliers
     description: "One row per supplier per award per procurement release"
     columns:

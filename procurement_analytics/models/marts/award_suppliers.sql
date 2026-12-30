@@ -1,4 +1,5 @@
 SELECT
+    a.award_key,
     a.ocid,
     a.release_id,
     a.award_id,

@@ -14,8 +14,38 @@ models:
         data_tests:
           - not_null
   - name: current_awards
-    description: "Awards present in the latest release of each procurement process"
+    description: "One row per award, using its latest version. Report framework values separately, as they are spending limits, and do not add values by supplier or across currencies"
     columns:
+    - name: award_key
+      description: "Unique award key, used to link awards to suppliers"
+      data_tests:
+        - not_null
+        - unique
+
+    - name: award_value
+      description: "Value excluding VAT, from the award or otherwise its contract"
+
+    - name: award_value_gross
+      description: "Value including VAT, from the award or otherwise its contract"
+
+    - name: award_date
+      description: "UK date the contract was signed, or otherwise the award date"
+
+    - name: supplier_count
+      description: "Distinct suppliers on the award. Above one, each supplier shares the full value"
+      data_tests:
+        - not_null
+
+    - name: is_framework
+      description: "True where the procurement is flagged as a framework. Some frameworks are not flagged in the source"
+      data_tests:
+        - not_null
+
+    - name: is_repeated_value
+      description: "True where several awards in one notice have the same value, often one shared limit"
+      data_tests:
+        - not_null
+
     - name: ocid
       description: "Unique identifier for the procurement process"
       data_tests:
@@ -41,6 +71,15 @@ models:
   - name: award_suppliers
     description: "Bridge between current awards and their suppliers"
     columns:
+    - name: award_key
+      description: "Key identifying the award"
+      data_tests:
+        - not_null
+        - relationships:
+            arguments:
+              to: ref('current_awards')
+              field: award_key
+
     - name: ocid
       description: "Identifier for the procurement process"
       data_tests:
